@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Z30 Studio · 胶片暗房</title>
+<style>/*STYLE*/</style></head>
+<body>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>/*ENGINE*/</script>
+<header>
+ <div class="brand"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3.1"><circle cx="17" cy="17" r="15"/><path id="blade" d="M11 3 18 12"/><use href="#blade" transform="rotate(60 17 17)"/><use href="#blade" transform="rotate(120 17 17)"/><use href="#blade" transform="rotate(180 17 17)"/><use href="#blade" transform="rotate(240 17 17)"/><use href="#blade" transform="rotate(300 17 17)"/></svg>Z30 <b>STUDIO</b></div>
+ <span class="sub">胶片暗房</span><div class="spacer"></div>
+ <button id="cam" title="机身模拟" aria-label="机身模拟"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg>机身模拟</button>
+ <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+ <button id="open"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3z M12 11v6m-3-3h6"/></svg>打开照片</button>
+ <button class="yellow" id="save"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 JPEG</button>
+</header>
+<main>
+ <section class="workspace">
+  <div class="bar">
+   <div class="samples" id="samples"><button data-pic="0">楼阁</button><button data-pic="1">花卉</button><button data-pic="2" hidden>我的照片</button></div>
+   <span class="spacer"></span><button id="split" title="左右拖动分隔线"><svg viewBox="0 0 24 24"><path d="M12 2v20M9 5H3v14h6m6 0h6V5h-6"/></svg>对比</button>
+   <button id="original" title="按住空格键查看原片">按住看原片</button>
+  </div>
+  <div class="stage" id="stage">
+   <div id="frame"><canvas id="photo"></canvas><div id="before"><canvas id="uncut"></canvas></div><div id="seam"><b>‹ ›</b></div><div id="badge">原片</div></div>
+  </div>
+  <div class="status"><span id="filename"></span><span id="size"></span><span class="spacer"></span><span id="notice"></span><button id="edit">编辑参数 <span>↗</span></button></div>
+  <section class="foot">
+   <div class="heading">参数水印<span class="spacer"></span><span id="dims"></span></div>
+   <div id="styles" class="switch">
+    <button data-mode="paper"><i></i>白边</button><button data-mode="ink"><i></i>黑边</button><button data-mode="float"><i></i>叠印</button><button data-mode="off">关闭</button>
+   </div>
+   <div class="line"><label><input type="checkbox" id="showModel" checked>机型</label><label><input type="checkbox" id="showData" checked>拍摄参数</label><label><input type="checkbox" id="showDate" checked>日期</label><label><input type="checkbox" id="showLook">配方名</label></div>
+  </section>
+ </section>
+ <aside>
+  <div class="heading">胶片配方 <span class="minor">01 — 06</span><span class="spacer"></span><button class="text" id="library">我的配方</button></div>
+  <div class="list" id="list"></div>
+  <div class="info"><div><strong id="look"></strong><div id="base"></div></div><span class="spacer"></span><button id="reset" class="text">还原</button></div>
+  <div id="sliders"></div>
+  <div class="actions"><button id="remember">＋ 保存配方</button><button id="cube" title="导出强度、冷暖和反差，不含柔光、颗粒和水印">导出 .cube</button></div>
+  <div class="note">色表可导入 Wonder Lantern。柔光、颗粒和水印仅合成到电脑导出的 JPEG 中。</div>
+  <button class="about text" id="about">Z30 Studio 0.3　·　使用说明与署名</button>
+ </aside>
+</main>
+<dialog id="sim">
+ <div class="heading" tabindex="-1" autofocus>机身模拟 <small>仅供预览 · 未连接相机</small>
+  <div id="simNav"><button id="viewTab" aria-pressed="true">取景</button><button id="batteryTab" aria-pressed="false">电池信息</button></div>
+  <button data-exit class="x text" aria-label="关闭模拟器">×</button>
+ </div>
+ <div class="device">
+  <div id="lcd">
+   <canvas id="monitor"></canvas>
+   <div id="filmHUD"><span id="simID"></span><span id="simName"></span><span id="simMode"></span></div>
+   <div id="readyBadge" hidden><b>✓</b> 扩展已加载</div>
+   <div id="focusMeter" hidden><div>0.4 <i></i> 2.5 m <i></i> ∞</div><span></span></div>
+   <div id="hudBottom"><button id="power" aria-label="查看电池信息"><span id="bolt" hidden>ϟ</span><span class="cell"><i></i></span><span id="charge">76%</span></button><div id="shotlabel"></div></div>
+   <section id="batteryScreen" hidden>
+    <div id="telemetry">
+     <div id="gauge"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="53"/><circle id="ring" cx="60" cy="60" r="53" pathLength="100" stroke-dasharray="76 100"/></svg>
+      <div><strong id="gaugeValue"></strong><small id="gaugeState"></small></div>
+     </div>
+     <dl id="facts">
+      <dt>电池型号</dt><dd id="packName"></dd>
+      <dt>当前电压</dt><dd id="packVoltage"></dd>
+      <dt>供电方式</dt><dd id="sourceName"></dd>
+      <dt>本次模拟</dt><dd id="uptime"></dd>
+      <dt>剩余时间</dt><dd title="需要真实放电数据">待校准</dd>
+     </dl>
+    </div>
+    <div id="traceBox">
+     <div id="legend"><span>电量变化</span><span class="rawDot">原始 <b id="rawValue"></b></span><span class="smoothDot">显示 <b id="shownValue"></b></span></div>
+     <div id="plotWrap"><svg id="plot" viewBox="0 0 480 92" preserveAspectRatio="none" aria-label="模拟电量采样对比图" role="img">
+      <path d="M43 12H476 M43 46H476 M43 80H476" stroke="#35383e" fill="none" stroke-dasharray="3 4"/>
+      <g id="axis" fill="#aaaeb7" font-family="Menlo,monospace" font-size="12" text-anchor="end"><text x="34" y="16"></text><text x="34" y="50"></text><text x="34" y="84"></text></g>
+      <polyline id="rawLine" stroke="#87c5fa" fill="none" stroke-width="2.8" stroke-linejoin="round"/>
+      <polyline id="shownLine" stroke="#ffd353" fill="none" stroke-width="2.8" stroke-linejoin="round"/>
+      <circle id="lastPoint" fill="#ffd353" r="4"/>
+     </svg></div>
+     <div id="timeline"><span id="traceTime"></span><span>每 0.5 秒采样</span></div>
+    </div>
+   </section>
+  </div>
+  <div id="pad">
+   <div class="wide"><button id="fn" title="下一套配方">Fn</button><button id="wm" title="切换水印">水印</button></div>
+   <div class="dial"><button class="arrow" id="prev" aria-label="上一个">‹</button><button id="ok">OK</button><button class="arrow" id="next" aria-label="下一个">›</button></div>
+   <button id="shoot">模拟快门</button>
+  </div>
+  <div id="packPad" hidden>
+   <label for="pack">模拟电池</label>
+   <select id="pack"><option>EN-EL25</option><option>EN-EL25a</option></select>
+   <label for="supply">模拟供电</label>
+   <select id="supply"><option>电池</option><option>USB 外接</option></select>
+   <small>两种型号暂用同一条估算曲线</small>
+   <button id="backView">返回取景</button>
+  </div>
+ </div>
+ <div id="powerPanel">
+  <label for="battery">模拟输入</label><input type="range" min="0" max="100" value="76" id="battery">
+  <output for="battery" id="percent">76%</output><span id="batteryHint"></span>
+  <label id="filterLabel"><input type="checkbox" id="stable" checked>电量防跳动</label>
+ </div>
+ <div id="testRow"><button data-test="dip">瞬时压降</button><button data-test="low">低电量波动</button><button data-test="drop">持续下降</button><button id="stopDemo">重置</button><span id="testSummary"></span></div>
+ <div id="overlayRow"><label><input type="checkbox" id="showFocus" checked>对焦距离</label><label><input type="checkbox" id="showReady" checked>加载提示</label><button id="repeatReady" class="text">重播提示 ↻</button></div>
+ <div id="keys"><span id="camHelp">Fn 或左右键换配方，B 键查看电池，模拟快门查看成片。</span><button data-exit>取消</button><button id="apply" class="yellow">应用到暗房</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<dialog id="meta"><form id="params"><div class="heading">照片参数<button class="x text" type="button" data-exit>×</button></div><p class="muted" id="sourceMsg"></p><div id="inputs"></div><div class="actions"><button type="button" id="restore">恢复读取值</button><button class="yellow" type="submit">应用</button></div></form></dialog>
+<dialog id="collection"><div class="heading">我的配方<button class="x text" data-exit>×</button></div><p class="muted">保存在当前浏览器。导出 JSON 可在其他电脑恢复配方。</p><div id="saved"></div><div class="actions"><button id="readJson">导入 JSON</button><button id="writeJson">导出当前配方</button></div><input type="file" hidden accept=".json" id="json"></dialog>
+<dialog id="new"><form id="naming"><div class="heading">保存为新配方<button type="button" class="x text" data-exit>×</button></div><p>保存当前五项调色设置，不含照片和拍摄信息。</p><input required id="presetName" maxlength="24" placeholder="配方名称"><div class="actions"><button type="submit" class="yellow">保存到我的配方</button></div></form></dialog>
+<dialog id="readme"><div class="heading">本地模拟版 0.3<button class="x text" data-exit>×</button></div>
+<p>将 JPEG、PNG 或 WebP 拖到窗口。按 1–6 或点缩略图换配方，按住空格看原片。点「对比」后可拖动分隔线。照片只在本地处理。</p>
+<p>读取 JPEG EXIF 的机型、焦距、光圈、快门、ISO 与日期。缺失项留空。样片使用演示参数。导出按原图像素生成新 JPEG，黑白边额外增加高度，不复制原有 EXIF 或 GPS。</p>
+<p>此处用 sRGB 模拟机内色彩，实际 JPEG 可能有差异。导出 .cube 后可在 Wonder Lantern 构建器「照片 LUT」中导入。建议机内强度 100%。颗粒和柔光只能单独调节，参数水印暂为电脑端功能。</p>
+<p>基于 <a href="https://github.com/WonderLantern/wonder-lantern-z30/tree/v0.9.0" target="_blank" rel="noopener">Wonder Lantern Z30 v0.9.0</a> 的非官方扩展。配方使用上游内置色表。示例照片 © <a href="https://www.flickr.com/photos/danielbuechele/6061409035/" target="_blank" rel="noopener">danielbuechele</a>、© <a href="https://www.flickr.com/photos/vultilion/6056698931/" target="_blank" rel="noopener">vultilion</a>，<a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>。效果示例已调色、加印。</p></dialog>
+
+<script>/*BATTERY*/</script>
+<script>/*APP*/</script></body></html>

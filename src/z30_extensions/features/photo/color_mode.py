@@ -23,6 +23,7 @@ def save(f, last_lut):
     from .photo_lut_ui import PENDING as lut_pending
     from .cloud_np3_ui import PENDING as cloud_pending
     call = lambda key: n(f[key])
+    apply = call('studio_apply') if 'studio_apply' in f else ''
     return f"""
         push {{r4-r10,lr}};sub sp,#16;mov r10,r0;
         {call('plut_get')}movs r4,r0;beq fail;
@@ -52,7 +53,7 @@ def save(f, last_lut):
         str r10,[r5,#{ACTIVE}];
         cmp r7,#0;beq publish;ubfx r0,r0,#8,#16;str r0,[r5,#{PC}];
         movs r0,#0;str r0,[r4,#24];
-        publish:str r6,[r4];str r7,[r5];dmb ish;movs r6,#1;movs r7,#0;b report;
+        publish:str r6,[r4];str r7,[r5];dmb ish;{apply}movs r6,#1;movs r7,#0;b report;
         fail:movs r6,#0;movs r7,#8;
         report:{call('get')}cmp r0,#0;it ne;strne r7,[r0,#{RESULT}];
         mov r0,r6;add sp,#16;pop {{r4-r10,pc}};

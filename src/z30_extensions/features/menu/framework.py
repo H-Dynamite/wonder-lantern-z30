@@ -55,6 +55,8 @@ STATUS_ROWS = (
     'pool', 'ui_state', 'log_export', 'log_auto',
     'host',
 )
+from . import studio_battery
+_ALL_STATUS = STATUS_ROWS + tuple(studio_battery.LABELS)
 STATUS_SLOTS = tuple(base + i for name in ('status', 'status2', 'status3')
                      for base, size in [BLOCKS[name]] for i in range(size))
 STATUS_TITLE_SLOT, STATUS_ROOT_VALUE_SLOT = STATUS_SLOTS[:2]
@@ -64,9 +66,9 @@ STATUS_TITLE_SLOT, STATUS_ROOT_VALUE_SLOT = STATUS_SLOTS[:2]
 _STATUS_SHARED = shared('choice6', 'status')[1:9]
 STATUS_SCREEN_LABELS = (*STATUS_SLOTS[2:6], *_STATUS_SHARED[:4])
 STATUS_SCREEN_VALUES = (*STATUS_SLOTS[6:10], *_STATUS_SHARED[4:8])
-STATUS_SHARED_ROWS = tuple(row for i, row in enumerate(STATUS_ROWS) if i % MAX_ROWS >= 4)
-STATUS_LABEL_SLOTS = {row: STATUS_SCREEN_LABELS[i % MAX_ROWS] for i, row in enumerate(STATUS_ROWS)}
-STATUS_VALUE_SLOTS = {row: STATUS_SCREEN_VALUES[i % MAX_ROWS] for i, row in enumerate(STATUS_ROWS)}
+STATUS_SHARED_ROWS = tuple(row for i, row in enumerate(_ALL_STATUS) if i % MAX_ROWS >= 4)
+STATUS_LABEL_SLOTS = {row: STATUS_SCREEN_LABELS[i % MAX_ROWS] for i, row in enumerate(_ALL_STATUS)}
+STATUS_VALUE_SLOTS = {row: STATUS_SCREEN_VALUES[i % MAX_ROWS] for i, row in enumerate(_ALL_STATUS)}
 STATUS_TEXTS = dict(
     title='Status', card='Card file', host='Host', version='Version',
     features='Features', settings='Settings', copyright='Copyright', project='Project', github='GitHub',
@@ -254,9 +256,10 @@ def add(plan, sound=True, menu_tab=False, modules=False, mods=False, bitrate=Fal
     if grouped:
         from . import diag
         # Card builds show the loader's result and the resident id; flash builds have neither.
-        system = STATUS_ROWS
+        gauge = getattr(plan, 'gauge_state', None)
+        system = _ALL_STATUS if gauge else STATUS_ROWS
         status = dict(key='status', title=STATUS_TEXTS['title'], index=STATUS_INDEX, title_slot=STATUS_TITLE_SLOT,
-                      system=system, members=tuple(k for k in STATUS_FEATURES if k in present), card=card,
+                      system=system, gauge=gauge, members=tuple(k for k in STATUS_FEATURES if k in present), card=card,
                       banner_debug=getattr(plan, 'banner_debug', None))
         root_keys = ['status'] + list(root_keys)
         sizes.update(ensure=sizes['ensure'] + 96, getter=sizes['getter'] + 48, route=sizes['route'] + 64,
@@ -264,6 +267,9 @@ def add(plan, sound=True, menu_tab=False, modules=False, mods=False, bitrate=Fal
                      labels=sizes['labels'] + 384, show_error=sizes['show_error'] + 64,
                      render=sizes['render'] + 64, status_info=96, rows_build_hook=144)
         sizes.update(diag.SIZES)
+        if gauge:
+            sizes['diag_fmt_val'] += 320
+            sizes['status_action'] += 48
     if categories:
         n = len(categories)
         members = sum(len(cat['members']) for cat in categories)
@@ -301,6 +307,9 @@ def add(plan, sound=True, menu_tab=False, modules=False, mods=False, bitrate=Fal
     if status:
         from ..card import loader as card_loader
         status['strings'] = {key: text_resources.alloc(text) for key, text in STATUS_TEXTS.items()}
+        if status['gauge']:
+            status['strings'].update({key: text_resources.alloc(text) for key, text in studio_battery.LABELS.items()})
+            status['strings']['battery'] = text_resources.alloc('Battery >')
         status['strings']['host_value'] = text_resources.alloc(f'C 1.20 / v{card_loader.VERSION}')
         status['strings']['version_value'] = text_resources.alloc(build_tag)
         status['features'] = total = feature_count if feature_count is not None else len(present)
@@ -432,11 +441,18 @@ def add(plan, sound=True, menu_tab=False, modules=False, mods=False, bitrate=Fal
         register('plut', pl, pl.ROWS, restore=('plut_restore',))['draw'] = 'plut_rows'
         from ..photo import photo_lut_strength_ui as pst
         register('plutst', pst, pst.ROWS)
+        if getattr(plan, 'studio_recipes', False):
+            f['studio_apply'] = plan.alloc(bytes(288))
         from ..photo import cloud_np3_ui as np3u
         register('np3', np3u, np3u.ROWS, restore=('np3_restore', 'color_restore'))['draw'] = 'np3_rows'
     if soft:
         from ..photo import soft_focus_ui as sf
-        register('soft', sf, sf.ROWS, restore=('soft_restore',))['draw'] = 'soft_page_labels'
+        soft_page = register('soft', sf, sf.ROWS, restore=('soft_restore',))
+        soft_page['draw'] = 'soft_page_labels'
+        if 'studio_apply' in f:
+            from ..photo import studio_recipes
+            studio_recipes.install(plan, f)
+            soft_page['restore'] += ('studio_apply',)
     if skin:
         from ..photo import skin_soften_ui as sk
         register('skin', sk, sk.ROWS, restore=('skin_restore',))
@@ -592,8 +608,11 @@ def add(plan, sound=True, menu_tab=False, modules=False, mods=False, bitrate=Fal
     codes.update(config_store.code(f, cfg_paths, cfg_buf_offset, cfg_lock_offset))
     if status:
         diag_data = diag.prepare_data(plan)
+        if status['gauge']:
+            diag_data.update(studio_battery.data(plan))
+        system = status['system']
         status_label_table = plan.alloc(struct.pack(
-            f'<{len(STATUS_ROWS)}I', *(status['strings'][k] for k in STATUS_ROWS)))
+            f'<{len(system)}I', *(status['strings'][k] for k in system)))
         status_screen_slots = plan.alloc(struct.pack(
             f'<{2 * MAX_ROWS}H', *STATUS_SCREEN_LABELS, *STATUS_SCREEN_VALUES))
         codes.update(diag.build_code(

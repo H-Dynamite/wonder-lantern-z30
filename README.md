@@ -1,3 +1,13 @@
+# Z30 Studio 0.4 · 非官方实验分支
+
+**仅离线测试，尚未上机。** 本分支新增电量防跳动、电池详情和 Fn2 胶片配方切换，附电脑模拟器和 EXIF 水印工具。未发布可刷固件。
+
+[查看 Studio 功能、电脑预览和测试方法](studio/README.md) · [上游 v0.9.0](https://github.com/WonderLantern/wonder-lantern-z30/tree/v0.9.0)
+
+以下为上游项目说明，下载链接及实测记录属于上游项目。
+
+---
+
 <p align="center">
   <img src="docs/assets/header.svg" alt="Wonder Lantern Z30" width="100%">
 </p>

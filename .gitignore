@@ -124,3 +124,11 @@ id_ed25519*
 # Subject-detection research dumps (tens of GB).
 /research/detect/car/data/
 /research/detect/car/runs/
+
+# Studio output and local test inputs
+/studio/Camera/
+/studio/Color/
+/studio/Z30-Studio.html
+/offline-local/
+EG209020.json
+WL-LOADER.JSON

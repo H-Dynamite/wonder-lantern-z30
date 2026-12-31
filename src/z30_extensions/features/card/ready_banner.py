@@ -235,6 +235,11 @@ def add(plan, count, qemu_test=False, debug=None):
         raise ValueError('The ready banner and battery-percent use the same draw call')
     width, height, pixels = badge()
     x = (720 - width) // 2
+    if getattr(plan, 'studio_recipes', False):
+        # Photo LUT's top HUD starts at 168. Keep 8px between it and the badge,
+        # including the rectangle used to erase the badge after timeout.
+        from ..photo.photo_lut_hud import HUD_X
+        x = HUD_X - width - 8
     # The GPU needs aligned image data: on the camera the banner showed only from the build
     # whose pixels happened to sit on a 128-byte boundary (offsets 8, 28 and 40 mod 64 drew
     # nothing, 2026-11-25). The card loader puts the tail on a 64 KiB boundary, so aligning
@@ -289,11 +294,16 @@ def add(plan, count, qemu_test=False, debug=None):
         plan.on_load(start)
     draw = plan.alloc(bytes(768))
     pre_image = getattr(plan, 'overlay_pre_image', None)
-    pre_image_code = (f'''push {{r0, r1, r2, r3}};
-        {n(pre_image)}
+    # Each filter may consume its own image. Preserve all original args between
+    # callbacks, and always run the post-image overlays, even on a match.
+    filters = list(getattr(plan, 'image_filters', ()))
+    if pre_image:
+        filters.append(pre_image)
+    pre_image_code = ''.join(f'''push {{r0, r1, r2, r3}};
+        {n(cb)}
         cmp r0, #0;
         pop {{r0, r1, r2, r3}};
-        bne after_image;''' if pre_image else '')
+        bne after_image;''' for cb in filters)
     overlay_extras = ''.join(n(cb) for cb in getattr(plan, 'overlay_draw_extras', ()))
     plan.put(draw, assemble(f'''
         {pre_image_code}

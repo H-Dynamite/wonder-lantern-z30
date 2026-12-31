@@ -37,6 +37,7 @@ portrait-ui hooks; combining the two is not yet verified.
 import struct
 from ...assembly import assemble, constant as c, invoke as n, jump
 from ..card import ready_banner
+from . import studio_gauge
 
 SITE = 0x103BC4D0
 EXPECTED = bytes.fromhex('bbf0e4fb' '17b0' '00bd')  # bl IMAGE; add sp,#0x5c; pop {pc}
@@ -76,7 +77,15 @@ def runs():
     return b''.join(table)
 
 
-def code(entry, glyphs, run_table, curve, size=900):
+def code(entry, glyphs, run_table, curve, size=900, reader=None):
+    # Only the standalone path owns the caller's stack frame.
+    finish = """movs r0,#1;b done;stock:movs r0,#0;
+        done:add sp,#12;pop {r4-r11,pc};""" if reader else (
+        "add sp,#12;pop {r4-r11,lr};add sp,#0x5c;pop {pc};"
+        "stock:mov r0,r4;add sp,#12;pop {r4-r11,lr};" + n(IMAGE) +
+        "add sp,#0x5c;pop {pc};")
+    normal = 'cmp r9,#0;beq colour_ok;' if reader else f'cmp r5,#{LOW_PERCENT};bhi colour_ok;'
+
     return assemble(f'''
         push {{r4-r11,lr}};
         sub sp,#12;
@@ -86,11 +95,12 @@ def code(entry, glyphs, run_table, curve, size=900):
         ldrsh r6,[r4,#0x18];ldrsh r7,[r4,#0x1a];
         cmp r6,#{X_LIMIT};bhs stock;
         sub r1,r7,#{Y_FIRST};cmp r1,#{Y_SPAN};bhs stock;
-        bl estimate;cmp r5,#100;bhi stock;
+        {studio_gauge.gate() if reader else ''}
+        bl estimate;{studio_gauge.sample(reader) if reader else ''}cmp r5,#100;bhi stock;
         {c('r8', CLEAR | 1)}mov.w r10,#0;
         mov r0,r6;mov r1,r7;movs r2,#{WIDTH};movs r3,#{HEIGHT};bl rect;
         {c('r8', RECT | 1)}
-        {c('r10', WHITE)}cmp r5,#{LOW_PERCENT};bhi colour_ok;{c('r10', RED)}
+        {c('r10', WHITE)}{normal}{c('r10', RED)}
         colour_ok:
         mov r9,r10;
         mov.w r10,#{BODY};adds r0,r6,#2;adds r1,r7,#4;movs r2,#52;movs r3,#24;bl rect;
@@ -119,11 +129,7 @@ def code(entry, glyphs, run_table, curve, size=900):
         mov r1,r11;bl glyph;
         add.w r11,r11,#12;adds r4,#1;b next_glyph;
         leave:
-        add sp,#12;pop {{r4-r11,lr}};add sp,#0x5c;pop {{pc}};
-        stock:
-        mov r0,r4;add sp,#12;pop {{r4-r11,lr}};
-        {n(IMAGE)}
-        add sp,#0x5c;pop {{pc}};
+        {finish}
 
         estimate:
         {c('r0', VOLTAGE)}ldr r0,[r0];
@@ -176,14 +182,21 @@ def add(plan):
     glyphs = plan.alloc(struct.pack('<11H', *GLYPHS))
     run_table = plan.alloc(runs())
     curve = plan.alloc(b''.join(struct.pack('<2H', mv, pct) for mv, pct in CURVE))
+    state = getattr(plan, 'gauge_state', None)
+    reader = plan.alloc(studio_gauge.filter_code(plan.address, state)) if state else None
     entry = plan.address
-    body = code(entry, glyphs, run_table, curve)
+    body = code(entry, glyphs, run_table, curve, reader=reader)
     plan.alloc(body)
-    ready_banner.hook_draw_call(plan, entry, 'Battery icon with percent')
+    if reader:
+        plan.image_filters = [*getattr(plan, 'image_filters', ()), entry]
+    else:
+        ready_banner.hook_draw_call(plan, entry, 'Battery icon with percent')
     plan.features['battery_percent'] = dict(
         site=hex(SITE), entry=hex(entry | 1), size=len(body), voltage_address=hex(VOLTAGE), voltage_range_mv=[VOLT_MIN, VOLT_MAX], curve=[list(p) for p in CURVE],
-        percent_is_estimate=True,
+        percent_is_estimate=True, shared=bool(reader),
+        gauge=dict(state=hex(state), reader=hex(reader|1), interval=studio_gauge.INTERVAL,
+                   expiry=studio_gauge.EXPIRY, samples=5) if reader else None,
         icon=dict(width=WIDTH, height=HEIGHT, x_limit=X_LIMIT, y_first=Y_FIRST, y_span=Y_SPAN),
         entries=dict(image=hex(IMAGE), rect=hex(RECT), clear=hex(CLEAR)),
-        low_percent=LOW_PERCENT, behaviour='replaces the stock battery image draw with a voltage-based percent estimate; always on',
+        low_percent=LOW_PERCENT, behaviour='photo live view, voltage estimate, stock fallback',
         menu_switch=False, camera_verified=False)

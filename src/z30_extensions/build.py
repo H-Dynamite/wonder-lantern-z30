@@ -73,7 +73,7 @@ def build(source, preset='full', *, aspect_trace=False, aspect_border=False,
           menu_tab=False, ptp_xfer=False, afsel_hook=False, anchor_hook=False, win_hook=False, zone_hook=False, lensdrv_hook=False,
           trkui_hook=False, prune_languages=None, core_api=False, slow_preview=False, fn_dial_log=False,
           oversampled_1080p=False, shot_timing=False, nlog_trial=None, cmos_window=None,
-          precapture_jpeg=None, live_photo=None):
+          precapture_jpeg=None, live_photo=None, studio_recipes=False):
     """card=True returns (plan, report) without writing an image: card.py turns
     the plan's edits and tail (assembled at tail_base) into an SD-card patch."""
     # module_host is a research option only: the SD module host is no longer a
@@ -158,6 +158,9 @@ def build(source, preset='full', *, aspect_trace=False, aspect_border=False,
     plan = Plan(source, tail_base=tail_base, card=card, resident=resident)
     if shot_timing and (not card or 'photo-lut' not in features or core_api):
         raise ValueError('Shot timing requires a standalone Photo LUT card patch')
+    plan.studio_recipes = studio_recipes
+    if studio_recipes and not (card and menu_tab and {'photo-lut','soft-focus','film-grain'} <= set(features)):
+        raise ValueError('Studio needs a menu-tab card with LUT, grain and soft focus')
     plan.shot_timing = shot_timing
     use_prune = (prune_languages if prune_languages is not None
                  else (not card and tail_base is None
@@ -194,8 +197,11 @@ def build(source, preset='full', *, aspect_trace=False, aspect_border=False,
         # Diagnostic readout of the ready banner in the status page's version row.
         from .features.card.ready_banner import prepare_debug
         plan.banner_debug = prepare_debug(plan)
+    if card and ready_banner and 'battery-percent' in features:
+        from .features.photo import studio_gauge
+        plan.gauge_state = plan.alloc(bytes(studio_gauge.STATE_BYTES))
     if 'focus-lock' in features:
-        if 'battery-percent' in features:
+        if 'battery-percent' in features and not hasattr(plan, 'gauge_state'):
             raise ValueError('focus-lock and battery-percent draw from the same stock call: choose one')
         # The payload first: the menu page calls it.
         from .features.photo.focus_lock import prepare

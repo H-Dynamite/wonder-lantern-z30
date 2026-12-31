@@ -155,6 +155,8 @@ def build_code(f, status, diag_offset, data, label_table, screen_slots_addr):
     s = status['strings']
     card = status['card']
     from .framework import CARD_LOADED, STATUS_INDEX
+    from . import studio_battery
+    gauge = status.get('gauge')
     from ..card.loader import CELL
 
     code = {}
@@ -213,6 +215,7 @@ def build_code(f, status, diag_offset, data, label_table, screen_slots_addr):
     # diag_fmt_val(r0=row_idx, r1=buf, r2=state) -> r0 = 1 if ASCII written to buf, else 0.
     code['diag_fmt_val'] = f'''
         push {{r4-r8,lr}}; mov r4,r0; mov r5,r1; mov r6,r2;
+        {studio_battery.fmt(f, gauge, data) if gauge else ''}
         cmp r4,#{ROW_BATTERY}; beq fmt_bat;
         cmp r4,#{ROW_FOCAL}; beq fmt_focal;
         cmp r4,#{ROW_TEMP}; beq fmt_temp;
@@ -514,7 +517,7 @@ def build_code(f, status, diag_offset, data, label_table, screen_slots_addr):
         {call('get')} mov r5,r0;
         movs r6,#0;
         sr_loop: cmp r6,#{MAX_ROWS}; bhs sr_done;
-        add r7,r4,r6; cmp r7,#{ROW_COUNT}; bhs sr_done;
+        add r7,r4,r6; cmp r7,#{len(status['system'])}; bhs sr_done;
         and r8,r7,#7;
         {c('r2', screen_slots_addr)}
         ldrh r9,[r2,r8,lsl #1];
@@ -572,6 +575,7 @@ def build_code(f, status, diag_offset, data, label_table, screen_slots_addr):
         push {{r4-r7,lr}}; sub sp,#16; mov r4,r0;
         {call('get')} mov r5,r0; cmp r5,#0; beq sa_done;
         ldrh r6,[r4,#22]; ldrh r0,[r4,#24]; add r6,r6,r0;
+        {studio_battery.action() if gauge else ''}
         cmp r6,#{ROW_LOG_EXPORT}; beq sa_export;
         cmp r6,#{ROW_LOG_AUTO}; beq sa_auto;
         b sa_done;

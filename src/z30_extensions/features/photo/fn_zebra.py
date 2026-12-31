@@ -289,6 +289,9 @@ def add(plan):
                                state_off=12, choose_prefix='fn_choose_star', shadow_fn='fn_star_shadow'))
         sizes.update(fn_star_shadow=160, fn_choose_star1=96, fn_choose_star2=96,
                      fn_key_shadow=160, fn_tail1=224, fn_tail2=224, fn_name_set=192)
+    quick = getattr(plan, 'studio_recipes', False)
+    if quick:
+        sizes['fn_take'] += 48
     n_extra = len(extra_defs)
     total_rows = STOCK_ROWS + n_extra
     all_ids = free_ids(plan, len(BUTTONS) * n_extra)
@@ -373,6 +376,9 @@ def add(plan):
             taken:movs r0,#1;pop {{r4,pc}};
             other:{fallback}no:movs r0,#0;pop {{r4,pc}};'''
         clear_star = 'ldr r1,[r0,#12];cmp r1,r4;bne chk0;movs r1,#0;str r1,[r0,#12];movs r5,#1;chk0:'
+    if quick:
+        from . import studio_recipes
+        codes['fn_take'] = studio_recipes.tap(plan, f, plut_ctrl['functions'], plut_feat, MODE, UI_STATE_FN) + codes['fn_take']
     # fn_clear(button): a stock function was chosen for it; drop any shadow record pointing to it.
     codes['fn_clear'] = f'''push {{r4-r5,lr}};mov r4,r0;movs r5,#0;
         {ext(menu,'ensure')}{ext(control,'fnkey_get')}cmp r0,#0;beq done;
@@ -444,8 +450,9 @@ def add(plan):
             mov r1,r4;mov r0,r6;{n(0x1045D54C)}
             skip:ldr.w pc,={b['tail'] + len(b['tail_stock']) | 1};'''
         # Press in live view: taken by zebra, or the stock entry replayed.
-        codes[f'fn_press{k}'] = f'''push {{r4-r6,lr}};mov r5,r0;push {{r1-r3}};
-            movs r0,#{k};{fn('fn_take')}pop {{r1-r3}};cmp r0,#0;beq stock;
+        temps = 'r1-r3,r12' if quick and k == 2 else 'r1-r3'
+        codes[f'fn_press{k}'] = f'''push {{r4-r6,lr}};mov r5,r0;push {{{temps}}};
+            movs r0,#{k};{fn('fn_take')}pop {{{temps}}};cmp r0,#0;beq stock;
             movs r0,#0;pop {{r4-r6,pc}};
             stock:{c('r0',MODE)}movs r4,#0;ldrb.w r0,[r0,#0x44];
             ldr.w pc,={b['press'] + PRESS_BYTES | 1};'''
@@ -472,7 +479,7 @@ def add(plan):
             {c('r0',MODE)}ldrb r0,[r0,#0x44];cmp r0,#0;bne d_no;
             {c('r0',FN1_HOLD_ADDR)}ldrh r0,[r0];tst r0,#{FN_HOLD_MASK};beq d_chk_fn2;
             movs r0,#1;{fn('fn_plut_shadow')}cmp r0,#0;bne d_take;
-            d_chk_fn2:{c('r0',FN2_HOLD_ADDR)}ldrh r0,[r0];tst r0,#{FN_HOLD_MASK};beq d_no;
+            d_chk_fn2:{'b d_no;' if quick else ''}{c('r0',FN2_HOLD_ADDR)}ldrh r0,[r0];tst r0,#{FN_HOLD_MASK};beq d_no;
             movs r0,#2;{fn('fn_plut_shadow')}cmp r0,#0;beq d_no;
             d_take:{ext(menu,'ensure')}cmp r0,#0;beq d_yes;
             {ext(plut_fns,'plut_get')}cmp r0,#0;beq d_yes;
@@ -527,7 +534,7 @@ def add(plan):
         # Runs in the dial module's task: no file access (no ensure), the module's own settings read.
         codes['fn_lut_mode'] = f'''push {{r4,lr}};
             {c('r1',BUTTONS[0]['key'])}cmp r0,r1;bne lm2;movs r4,#1;b lm_go;
-            lm2:{c('r1',BUTTONS[1]['key'])}cmp r0,r1;bne lm_no;movs r4,#2;
+            lm2:{'b lm_no;' if quick else ''}{c('r1',BUTTONS[1]['key'])}cmp r0,r1;bne lm_no;movs r4,#2;
             lm_go:{n(BIND_GET)}uxtb r0,r0;cmp r0,#0;bne lm_no;
             {c('r0',MODE)}ldrb r0,[r0,#0x44];cmp r0,#0;bne lm_no;
             {ext(control,'fnkey_get')}cmp r0,#0;beq lm_no;
@@ -651,8 +658,9 @@ def add(plan):
     for b in BUTTONS:
         k = b['button']
         plan.edit(b['tail'], jump(b['tail'], f[f'fn_tail{k}'], len(b['tail_stock'])), f'Fn{k} list: mark the shadow row', b['tail_stock'])
-        if zebra or star:
-            plan.edit(b['press'], jump(b['press'], f[f'fn_press{k}'], PRESS_BYTES), f'Fn{k} press: highlight display',
+        if zebra or star or (quick and k == 2):
+            title = 'Studio recipe' if quick and k == 2 else 'highlight display'
+            plan.edit(b['press'], jump(b['press'], f[f'fn_press{k}'], PRESS_BYTES), f'Fn{k} press: {title}',
                       b['press_stock'])
     if has_plut:
         plan.edit(ACTION_FILTER_HOOK, jump(ACTION_FILTER_HOOK, f['fn_dial_filter'], len(ACTION_FILTER_STOCK)),
